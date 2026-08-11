@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Cozy Night Beach - Butterbear's Journey</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050811;
+            font-family: 'Georgia', 'Segoe UI', serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            transition: opacity 1.5s ease-in-out;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: opacity 2s ease-in-out;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 16px;
+            letter-spacing: 2px;
+            text-align: center;
+            transition: opacity 0.8s ease-out;
+            pointer-events: none;
+        }
+
+        #title {
+            color: rgba(255, 255, 255, 0.6);
+            text-align: center;
+            margin-top: 30px;
+            font-size: 18px;
+            letter-spacing: 3px;
+            text-shadow: 0 2px 10px rgba(100, 200, 255, 0.5);
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 1.5s ease-in-out;
+            pointer-events: none;
+        }
+
+        /* Virtual Joystick */
+        #joystick-base {
+            position: absolute;
+            bottom: 35px;
+            left: 35px;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 2px solid rgba(130, 200, 255, 0.25);
+            border-radius: 50%;
+            box-shadow: inset 0 0 15px rgba(0, 150, 255, 0.15), 0 4px 12px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: block;
+            pointer-events: auto;
+            touch-action: none;
+            transition: opacity 1.5s ease;
+        }
+
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50px;
+            height: 50px;
+            background: rgba(200, 230, 255, 0.65);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 2px 4px rgba(255, 255, 255, 0.9);
+            pointer-events: none;
+        }
+
+        #desktop-instructions {
+            position: absolute;
+            bottom: 25px;
+            right: 25px;
+            color: rgba(200, 230, 255, 0.45);
+            font-size: 12px;
+            text-align: right;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 1.5s ease-in-out;
+        }
+
+        /* Screen-Fit Responsive Dialogue Box */
+        #dialogue-container {
+            position: absolute;
+            top: 22%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 88%;
+            max-width: 650px;
+            max-height: 55vh;
+            padding: 15px 20px;
+            box-sizing: border-box;
+            text-align: center;
+            color: #f0f8ff;
+            font-size: clamp(15px, 3.8vw, 21px);
+            line-height: 1.75;
+            letter-spacing: 0.8px;
+            text-shadow: 0 0 14px rgba(96, 195, 255, 0.9), 0 0 30px rgba(30, 144, 255, 0.6);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 2.2s ease-in-out, transform 2.2s ease-in-out;
+            z-index: 100;
+            white-space: pre-line;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            overflow-y: auto;
+            font-style: italic;
+            scrollbar-width: none; /* Firefox */
+        }
+
+        #dialogue-container::-webkit-scrollbar {
+            display: none; /* Chrome/Safari */
+        }
+
+        /* Final Brightness Overlay for Ascend Cutscene */
+        #screen-bloom {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, rgba(220, 240, 255, 1) 0%, rgba(160, 210, 255, 0.95) 50%, rgba(255,255,255,1) 100%);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 6s ease-in-out;
+            z-index: 200;
+        }
+
+        @media (max-width: 768px) {
+            #desktop-instructions { display: none; }
+            #dialogue-container { top: 20%; width: 92%; }
+        }
+    </style>
+    <!-- Three.js from CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<div id="loading">Waking up the bear...</div>
+<div id="game-container"></div>
+<div id="ui-layer">
+    <div id="title">Find the blue mists</div>
+    <div id="desktop-instructions">WASD / Arrows to move • Swipe / Drag to look around</div>
+    <div id="joystick-base"><div id="joystick-knob"></div></div>
+</div>
+
+<div id="dialogue-container"></div>
+<div id="screen-bloom"></div>
+
+<script>
+    /* =========================================================================
+       AUDIO SYSTEM (Procedural Web Audio API - Ambiance & Dynamic Music)
+       ========================================================================= */
+    class SoundEngine {
+        constructor() {
+            this.ctx = null;
+            this.isInitialized = false;
+            this.isCutsceneEvolved = false;
+            this.musicGain = null;
+            this.waveGain = null;
+            this.musicFilter = null;
+            this.chordInterval = null;
+            this.melodyInterval = null;
+        }
+
+        init() {
+            if (this.isInitialized) return;
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+            
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.setValueAtTime(0.7, this.ctx.currentTime);
+            this.masterGain.connect(this.ctx.destination);
+
+            this.setupWaves();
+            this.setupMusic();
+            this.isInitialized = true;
+        }
+
+        resume() {
+            if (!this.isInitialized) this.init();
+            if (this.ctx && this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        }
+
+        setupWaves() {
+            // Synthesize endless gentle ocean wave swells using lowpass brown/pink noise + LFO
+            const bufferSize = this.ctx.sampleRate * 3;
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+            noise.loop = true;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(320, this.ctx.currentTime);
+
+            this.waveGain = this.ctx.createGain();
+            this.waveGain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+
+            // LFO for periodic wave tide modulation (~8s cadence)
+            const lfo = this.ctx.createOscillator();
+            lfo.frequency.setValueAtTime(0.12, this.ctx.currentTime); 
+            const lfoGain = this.ctx.createGain();
+            lfoGain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+
+            lfo.connect(lfoGain);
+            lfoGain.connect(this.waveGain.gain);
+
+            noise.connect(filter);
+            filter.connect(this.waveGain);
+            this.waveGain.connect(this.masterGain);
+
+            noise.start();
+            lfo.start();
+        }
+
+        setupMusic() {
+            this.musicGain = this.ctx.createGain();
+            this.musicGain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+
+            // Lowpass filter for warm, cozy, muffled ambient gameplay feel
+            this.musicFilter = this.ctx.createBiquadFilter();
+            this.musicFilter.type = 'lowpass';
+            this.musicFilter.frequency.setValueAtTime(500, this.ctx.currentTime);
+
+            this.musicFilter.connect(this.musicGain);
+            this.musicGain.connect(this.masterGain);
+
+            // Peaceful Chord Progression: Fmaj7 -> Cmaj7 -> Am7 -> G
+            const chords = [
+                [174.61, 220.00, 261.63, 329.63], // Fmaj7
+                [130.81, 164.81, 196.00, 246.94], // Cmaj7
+                [110.00, 130.81, 164.81, 196.00], // Am7
+                [98.00,  123.47, 146.83, 196.00]  // G
+            ];
+
+            let chordIdx = 0;
+            const playNextChord = () => {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = chords[chordIdx % chords.length];
+                chordIdx++;
+
+                notes.forEach(freq => {
+                    const osc = this.ctx.createOscillator();
+                    const noteGain = this.ctx.createGain();
+
+                    osc.type = this.isCutsceneEvolved ? 'triangle' : 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+
+                    noteGain.gain.setValueAtTime(0, now);
+                    noteGain.gain.linearRampToValueAtTime(0.035, now + 2.5);
+                    noteGain.gain.exponentialRampToValueAtTime(0.0001, now + 7.5);
+
+                    osc.connect(noteGain);
+                    noteGain.connect(this.musicFilter);
+
+                    osc.start(now);
+                    osc.stop(now + 8);
+                });
+            };
+
+            playNextChord();
+            this.chordInterval = setInterval(playNextChord, 7000);
+
+            // Random delicate pentatonic melodic accents
+            const scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25]; 
+            this.melodyInterval = setInterval(() => {
+                if (!this.ctx || Math.random() > 0.6) return;
+                const now = this.ctx.currentTime;
+                const freq = scale[Math.floor(Math.random() * scale.length)];
+                
+                const osc = this.ctx.createOscillator();
+                const noteGain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+
+                noteGain.gain.setValueAtTime(0, now);
+                noteGain.gain.linearRampToValueAtTime(0.025, now + 0.8);
+                noteGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.5);
+
+                osc.connect(noteGain);
+                noteGain.connect(this.musicFilter);
+
+                osc.start(now);
+                osc.stop(now + 4);
+            }, 3000);
+        }
+
+        evolveMusic() {
+            if (this.isCutsceneEvolved || !this.ctx) return;
+            this.isCutsceneEvolved = true;
+
+            const now = this.ctx.currentTime;
+
+            // Dynamically sweep up filter frequency over 12s to awaken bright harmonic tones
+            this.musicFilter.frequency.cancelScheduledValues(now);
+            this.musicFilter.frequency.exponentialRampToValueAtTime(3200, now + 12);
+
+            // Gently increase music gain for climax
+            this.musicGain.gain.cancelScheduledValues(now);
+            this.musicGain.gain.linearRampToValueAtTime(0.32, now + 8);
+
+            // Celestial high-octave shimmer layer during final cutscene
+            const shimmerScale = [523.25, 659.25, 783.99, 987.77, 1046.50, 1318.51]; 
+            setInterval(() => {
+                if (!this.ctx) return;
+                const t = this.ctx.currentTime;
+                const freq = shimmerScale[Math.floor(Math.random() * shimmerScale.length)];
+
+                const osc = this.ctx.createOscillator();
+                const noteGain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, t);
+
+                noteGain.gain.setValueAtTime(0, t);
+                noteGain.gain.linearRampToValueAtTime(0.03, t + 0.6);
+                noteGain.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
+
+                osc.connect(noteGain);
+                noteGain.connect(this.masterGain);
+
+                osc.start(t);
+                osc.stop(t + 4.5);
+            }, 1000);
+        }
+    }
+
+    const soundEngine = new SoundEngine();
+
+    // Unlock audio on first user touch / click / key press
+    const unlockAudio = () => {
+        soundEngine.resume();
+        window.removeEventListener('click', unlockAudio);
+        window.removeEventListener('touchstart', unlockAudio);
+        window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('click', unlockAudio);
+    window.addEventListener('touchstart', unlockAudio);
+    window.addEventListener('keydown', unlockAudio);
+
+    /* =========================================================================
+       SCENE & GAME CONFIGURATION
+       ========================================================================= */
+    const CONFIG = {
+        colors: {
+            sky: 0x050914, moonlight: 0xa8c4e5, ambient: 0x1a2133,
+            sand: 0xc49d75, water: 0x1b405e, forest: 0x163023,
+            wood: 0x4a3424, bearBase: 0x8c5b36, bearMuzzle: 0xd9b38c,
+            magicParticles: 0xfff4c2, mistBlue: 0x00d2ff, moonBlue: 0x88d5ff
+        }
+    };
+
+    const DIALOGUES = [
+        "You know when we first met, I made a first sight. Not love at first sight, not enemy at first sight, not friend at first sight, but I saw someone who can be on this beach with me",
+        "What beach you say? I meant this place, encased by the darkness of night. This is my life. You're here, with me",
+        "You're not my best friend because we talk all the time. You're my best friend because, you're Butterbear. My comfort on these cold nights, someone I can run to.",
+        "Butterbear, I'll be honest with you. There have been many times when I doubt the value of my life. But whenever I see people like you, someone who's not perfect, I see true beauty of why we were born.\n\nTo be perfectly imperfect. These waves aren't here to drown us. It's here to teach us how to swim",
+        "Ay di ka marunong lumangoy? Ay sorri",
+        "Kidding aside, I've always embraced you Butterbear, that's why you're in a beach with me.",
+        "You're warmth through these cold nights, a Butterbear isn't simply just a bear.\n\nButterbear is you, and that's all I need to know. That you existed in the first place. It's worth celebrating.",
+        "Happy Birthday Butterbear."
+    ];
+
+    // Global Pre-allocated Vectors to avoid Garbage Collection Jank
+    const _targetCamPos = new THREE.Vector3();
+    const _lookTarget = new THREE.Vector3();
+
+    let scene, camera, renderer, clock;
+    let bear, bearModel;
+    let water, waterGeometry, waterPosArray;
+    let blueMoon, moonGlow;
+    const particles = [];
+    const mistSpots = [];
+    const input = { x: 0, y: 0 };
+    let isMoving = false;
+
+    // Story & State variables
+    let currentDialogueIndex = 0;
+    let isDialogueShowing = false;
+    let isCutscene = false;
+
+    // Camera variables
+    let camYaw = 0;
+    let camPitch = 0.35;
+    const camDist = 12;
+    let lastSwipeTime = 0;
+
+    window.onload = () => {
+        setTimeout(initRenderer, 50);
+    };
+
+    function initRenderer() {
+        const container = document.getElementById('game-container');
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(CONFIG.colors.sky);
+        scene.fog = new THREE.FogExp2(CONFIG.colors.sky, 0.015);
+
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+
+        renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25)); 
+        
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+        container.appendChild(renderer.domElement);
+
+        clock = new THREE.Clock();
+        
+        setTimeout(buildWorld, 50);
+    }
+
+    function buildWorld() {
+        setupLighting();
+        buildEnvironment();
+        buildTeddyBear();
+        buildBlueMoon();
+        buildMistSpots();
+        setupControls();
+        window.addEventListener('resize', onWindowResize, false);
+        
+        requestAnimationFrame(() => {
+            renderer.render(scene, camera);
+            
+            document.getElementById('loading').style.opacity = '0';
+            document.getElementById('game-container').style.opacity = '1';
+            
+            const title = document.getElementById('title');
+            const instructions = document.getElementById('desktop-instructions');
+            title.style.visibility = 'visible';
+            title.style.opacity = '1';
+            instructions.style.opacity = '1';
+            
+            setTimeout(() => { title.style.opacity = '0'; }, 5500);
+            
+            animate();
+        });
+    }
+
+    function setupLighting() {
+        const ambientLight = new THREE.AmbientLight(CONFIG.colors.ambient, 1.2);
+        scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0x223045, 0x000000, 0.6);
+        scene.add(hemiLight);
+
+        const moonLight = new THREE.DirectionalLight(CONFIG.colors.moonlight, 1.2);
+        moonLight.position.set(-15, 30, -35);
+        
+        moonLight.castShadow = true;
+        moonLight.shadow.mapSize.width = 512;
+        moonLight.shadow.mapSize.height = 512;
+        moonLight.shadow.camera.near = 0.5;
+        moonLight.shadow.camera.far = 60;
+        const d = 25;
+        moonLight.shadow.camera.left = -d;
+        moonLight.shadow.camera.right = d;
+        moonLight.shadow.camera.top = d;
+        moonLight.shadow.camera.bottom = -d;
+        moonLight.shadow.bias = -0.001;
+        
+        scene.add(moonLight);
+    }
+
+    function buildEnvironment() {
+        const sandGeo = new THREE.PlaneGeometry(100, 100, 20, 20);
+        const sandMat = new THREE.MeshStandardMaterial({ 
+            color: CONFIG.colors.sand, roughness: 1.0, metalness: 0.0 
+        });
+        const sand = new THREE.Mesh(sandGeo, sandMat);
+        sand.rotation.x = -Math.PI / 2;
+        sand.receiveShadow = true;
+
+        const sPos = sandGeo.attributes.position.array;
+        for (let i = 0; i < sPos.length; i += 3) {
+            let x = sPos[i];
+            let y = sPos[i+1]; 
+            
+            let zOffset = Math.sin(x * 0.1) * Math.cos(y * 0.1) * 0.5;
+            if (y > 5) zOffset -= (y - 5) * 0.15;
+            sPos[i+2] = zOffset;
+        }
+        sandGeo.computeVertexNormals();
+        scene.add(sand);
+
+        waterGeometry = new THREE.PlaneGeometry(120, 60, 24, 12);
+        const waterMat = new THREE.MeshStandardMaterial({
+            color: CONFIG.colors.water, roughness: 0.1, metalness: 0.1,
+            transparent: true, opacity: 0.85
+        });
+        water = new THREE.Mesh(waterGeometry, waterMat);
+        water.rotation.x = -Math.PI / 2;
+        water.position.set(0, -0.6, -25);
+        water.receiveShadow = true;
+        scene.add(water);
+        waterPosArray = waterGeometry.attributes.position.array; 
+
+        buildForestInstanced();
+        buildSky();
+    }
+
+    function buildForestInstanced() {
+        const treeMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.forest, roughness: 0.9, flatShading: true });
+        const woodMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.wood, roughness: 0.9 });
+        
+        const trunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 1.5, 5); 
+        const sphereGeo = new THREE.SphereGeometry(1, 6, 6); 
+        
+        const treeCount = 35;
+        
+        const trunkInst = new THREE.InstancedMesh(trunkGeo, woodMat, treeCount);
+        const canopyInst = new THREE.InstancedMesh(sphereGeo, treeMat, treeCount * 3);
+        
+        trunkInst.castShadow = true;
+        canopyInst.castShadow = true;
+
+        const dummy = new THREE.Object3D();
+        let canopyIdx = 0;
+
+        for (let i = 0; i < treeCount; i++) {
+            const angle = Math.random() * Math.PI;
+            const radius = 18 + Math.random() * 15;
+            const x = Math.cos(angle) * radius;
+            const z = Math.sin(angle) * radius + 5;
+            
+            if (z < -5) continue; 
+            
+            const scale = 0.8 + Math.random() * 0.6;
+            const y = Math.sin(x * 0.1) * Math.cos(z * 0.1) * 0.5;
+            const rotY = Math.random() * Math.PI * 2;
+
+            dummy.position.set(x, y + 0.75 * scale, z);
+            dummy.rotation.set(0, rotY, 0);
+            dummy.scale.set(scale, scale, scale);
+            dummy.updateMatrix();
+            trunkInst.setMatrixAt(i, dummy.matrix);
+
+            dummy.position.set(x, y + 2.2 * scale, z);
+            dummy.scale.set(1.2 * scale, 1 * scale, 1.2 * scale);
+            dummy.updateMatrix();
+            canopyInst.setMatrixAt(canopyIdx++, dummy.matrix);
+
+            let localOffset1 = new THREE.Vector3(0.6 * scale, 1.8 * scale, 0.4 * scale).applyAxisAngle(new THREE.Vector3(0,1,0), rotY);
+            dummy.position.set(x + localOffset1.x, y + localOffset1.y, z + localOffset1.z);
+            dummy.scale.set(0.7 * scale, 0.7 * scale, 0.7 * scale);
+            dummy.updateMatrix();
+            canopyInst.setMatrixAt(canopyIdx++, dummy.matrix);
+
+            let localOffset2 = new THREE.Vector3(-0.5 * scale, 1.7 * scale, -0.5 * scale).applyAxisAngle(new THREE.Vector3(0,1,0), rotY);
+            dummy.position.set(x + localOffset2.x, y + localOffset2.y, z + localOffset2.z);
+            dummy.scale.set(0.8 * scale, 0.8 * scale, 0.8 * scale);
+            dummy.updateMatrix();
+            canopyInst.setMatrixAt(canopyIdx++, dummy.matrix);
+        }
+        
+        scene.add(trunkInst);
+        scene.add(canopyInst);
+
+        const rockGeo = new THREE.DodecahedronGeometry(0.5, 0); 
+        const rockMat = new THREE.MeshStandardMaterial({ color: 0x4a4f54, roughness: 0.9, flatShading: true });
+        const rockCount = 18;
+        const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+        rockInst.castShadow = true;
+
+        for (let i = 0; i < rockCount; i++) {
+            const x = (Math.random() - 0.5) * 30;
+            const z = (Math.random() - 0.5) * 20 + 10;
+            const scale = 0.5 + Math.random() * 1.5;
+            
+            dummy.position.set(x, 0.2, z);
+            dummy.rotation.set(Math.random(), Math.random(), Math.random());
+            dummy.scale.set(scale, scale * (Math.random() * 0.5 + 0.5), scale);
+            dummy.updateMatrix();
+            rockInst.setMatrixAt(i, dummy.matrix);
+        }
+        scene.add(rockInst);
+    }
+
+    function buildSky() {
+        const starGeo = new THREE.BufferGeometry();
+        const starCount = 450; 
+        const starPos = new Float32Array(starCount * 3);
+        
+        for(let i=0; i < starCount * 3; i+=3) {
+            const r = 80 + Math.random() * 40;
+            const theta = 2 * Math.PI * Math.random();
+            const phi = Math.acos(2 * Math.random() - 1);
+            starPos[i] = r * Math.sin(phi) * Math.cos(theta);
+            starPos[i+1] = Math.abs(r * Math.sin(phi) * Math.sin(theta));
+            starPos[i+2] = r * Math.cos(phi);
+        }
+        
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        const starMat = new THREE.PointsMaterial({
+            color: 0xffffff, size: 0.35, transparent: true, opacity: 0.8, sizeAttenuation: true
+        });
+        scene.add(new THREE.Points(starGeo, starMat));
+
+        const magicGeo = new THREE.BufferGeometry();
+        const magicCount = 30;
+        const magicPos = new Float32Array(magicCount * 3);
+        const magicPhases = new Float32Array(magicCount);
+        
+        for(let i=0; i < magicCount; i++) {
+            magicPos[i*3] = (Math.random() - 0.5) * 40;
+            magicPos[i*3+1] = 0.5 + Math.random() * 3;
+            magicPos[i*3+2] = (Math.random() - 0.5) * 30;
+            magicPhases[i] = Math.random() * Math.PI * 2;
+        }
+        
+        magicGeo.setAttribute('position', new THREE.BufferAttribute(magicPos, 3));
+        magicGeo.setAttribute('phase', new THREE.BufferAttribute(magicPhases, 1));
+        
+        const magicMat = new THREE.PointsMaterial({
+            color: CONFIG.colors.magicParticles, size: 0.4, transparent: true,
+            opacity: 0.6, blending: THREE.AdditiveBlending
+        });
+        
+        const fireflies = new THREE.Points(magicGeo, magicMat);
+        scene.add(fireflies);
+        particles.push(fireflies);
+    }
+
+    function buildBlueMoon() {
+        const moonGroup = new THREE.Group();
+        moonGroup.position.set(0, 32, -45);
+
+        const moonGeo = new THREE.SphereGeometry(4.5, 24, 24);
+        const moonMat = new THREE.MeshBasicMaterial({ color: CONFIG.colors.moonBlue });
+        blueMoon = new THREE.Mesh(moonGeo, moonMat);
+        moonGroup.add(blueMoon);
+
+        const glowGeo = new THREE.SphereGeometry(6.2, 24, 24);
+        const glowMat = new THREE.MeshBasicMaterial({
+            color: 0x00aaff, transparent: true, opacity: 0.25, side: THREE.BackSide
+        });
+        moonGlow = new THREE.Mesh(glowGeo, glowMat);
+        moonGroup.add(moonGlow);
+
+        const moonPointLight = new THREE.PointLight(CONFIG.colors.moonBlue, 1.5, 80);
+        moonGroup.add(moonPointLight);
+
+        scene.add(moonGroup);
+    }
+
+    function buildMistSpots() {
+        const coords = [
+            { x: -14, z: 12 },
+            { x: 16, z: 15 },
+            { x: -18, z: 0 },
+            { x: 10, z: -2 },
+            { x: -8, z: -6 },
+            { x: 15, z: 8 },
+            { x: 0, z: 6 } // Final Mist Spot
+        ];
+
+        coords.forEach((pos, idx) => {
+            const mistGroup = new THREE.Group();
+            mistGroup.position.set(pos.x, 0, pos.z);
+
+            const diskGeo = new THREE.CircleGeometry(2.2, 20);
+            const diskMat = new THREE.MeshBasicMaterial({
+                color: CONFIG.colors.mistBlue, transparent: true, opacity: 0.3, side: THREE.DoubleSide
+            });
+            const disk = new THREE.Mesh(diskGeo, diskMat);
+            disk.rotation.x = -Math.PI / 2;
+            disk.position.y = 0.05;
+            mistGroup.add(disk);
+
+            const pCount = 28;
+            const pGeo = new THREE.BufferGeometry();
+            const pPositions = new Float32Array(pCount * 3);
+            const pPhases = new Float32Array(pCount);
+
+            for(let i=0; i < pCount; i++) {
+                const r = Math.random() * 1.8;
+                const theta = Math.random() * Math.PI * 2;
+                pPositions[i*3] = Math.cos(theta) * r;
+                pPositions[i*3+1] = Math.random() * 2.5;
+                pPositions[i*3+2] = Math.sin(theta) * r;
+                pPhases[i] = Math.random() * Math.PI * 2;
+            }
+
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+            pGeo.setAttribute('phase', new THREE.BufferAttribute(pPhases, 1));
+
+            const pMat = new THREE.PointsMaterial({
+                color: CONFIG.colors.mistBlue, size: 0.45, transparent: true, opacity: 0.7,
+                blending: THREE.AdditiveBlending
+            });
+
+            const pSystem = new THREE.Points(pGeo, pMat);
+            mistGroup.add(pSystem);
+
+            const light = new THREE.PointLight(CONFIG.colors.mistBlue, 1.2, 6);
+            light.position.y = 1;
+            mistGroup.add(light);
+
+            scene.add(mistGroup);
+
+            mistSpots.push({
+                group: mistGroup,
+                particles: pSystem,
+                light: light,
+                disk: disk,
+                visited: false,
+                isFinal: (idx === coords.length - 1)
+            });
+        });
+    }
+
+    function buildTeddyBear() {
+        bear = new THREE.Group();
+        
+        const furMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.bearBase, roughness: 1.0 });
+        const muzzleMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.bearMuzzle, roughness: 1.0 });
+        const blackMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
+
+        const sphereGeo = new THREE.SphereGeometry(1, 14, 14);
+        const limbGeo = new THREE.SphereGeometry(0.18, 10, 10);
+        
+        const body = new THREE.Mesh(sphereGeo, furMat);
+        body.scale.set(0.6, 0.65, 0.5);
+        body.position.y = 0.6;
+        body.castShadow = true;
+        bear.add(body);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 1.3;
+        bear.add(headGroup);
+
+        const head = new THREE.Mesh(sphereGeo, furMat);
+        head.scale.set(0.7, 0.65, 0.65);
+        head.castShadow = true;
+        headGroup.add(head);
+
+        const addPart = (geo, mat, scale, pos, parent, shadow=false) => {
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.scale.set(...scale);
+            mesh.position.set(...pos);
+            if (shadow) mesh.castShadow = true;
+            parent.add(mesh);
+            return mesh;
+        };
+
+        addPart(sphereGeo, furMat, [0.2, 0.2, 0.15], [-0.5, 0.4, 0], headGroup, true); 
+        addPart(sphereGeo, furMat, [0.2, 0.2, 0.15], [0.5, 0.4, 0], headGroup, true);  
+        
+        const muzzle = addPart(sphereGeo, muzzleMat, [0.3, 0.22, 0.25], [0, -0.15, 0.55], headGroup);
+        addPart(sphereGeo, blackMat, [0.08, 0.05, 0.06], [0, 0.05, 0.25], muzzle); 
+        
+        addPart(sphereGeo, blackMat, [0.06, 0.08, 0.04], [-0.25, 0.1, 0.6], headGroup); 
+        addPart(sphereGeo, blackMat, [0.06, 0.08, 0.04], [0.25, 0.1, 0.6], headGroup);  
+
+        function createLimb(isArm, isLeft) {
+            const pivot = new THREE.Group();
+            const limb = new THREE.Mesh(limbGeo, furMat);
+            limb.scale.set(1, 1.8, 1);
+            limb.castShadow = true;
+            
+            if (isArm) {
+                pivot.position.set(isLeft ? -0.65 : 0.65, 1.0, 0);
+                limb.position.y = -0.2;
+                pivot.rotation.z = isLeft ? -0.2 : 0.2; 
+            } else {
+                pivot.position.set(isLeft ? -0.25 : 0.25, 0.4, 0);
+                limb.position.y = -0.2;
+            }
+            pivot.add(limb);
+            return pivot;
+        }
+
+        const armLeft = createLimb(true, true);
+        const armRight = createLimb(true, false);
+        const legLeft = createLimb(false, true);
+        const legRight = createLimb(false, false);
+
+        bear.add(armLeft, armRight, legLeft, legRight);
+
+        bearModel = {
+            root: bear, body: body, head: headGroup,
+            armL: armLeft, armR: armRight, legL: legLeft, legR: legRight,
+            walkCycle: 0, targetRotation: 0, currentSpeed: 0
+        };
+
+        const bearLight = new THREE.PointLight(CONFIG.colors.moonlight, 0.5, 5);
+        bearLight.position.set(0, 2, 2);
+        bear.add(bearLight);
+
+        scene.add(bear);
+    }
+
+    function setupControls() {
+        const uiLayer = document.getElementById('ui-layer');
+        const joyBase = document.getElementById('joystick-base');
+        const joyKnob = document.getElementById('joystick-knob');
+        
+        let joystickTouchId = null;
+        let cameraTouchId = null;
+        let lastCamTouchX = 0, lastCamTouchY = 0;
+        
+        let isMouseDownJoy = false;
+        let isMouseDownCam = false;
+        let lastMouseX = 0, lastMouseY = 0;
+
+        const maxRadius = 45;
+        const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+
+        const updateInputFromKeys = () => {
+            if (isCutscene) return;
+            let x = 0; let y = 0;
+            if (keys.w || keys.ArrowUp) y -= 1;
+            if (keys.s || keys.ArrowDown) y += 1;
+            if (keys.a || keys.ArrowLeft) x -= 1;
+            if (keys.d || keys.ArrowRight) x += 1;
+            
+            const len = Math.sqrt(x*x + y*y);
+            if (len > 0) {
+                input.x = x / len; input.y = y / len;
+                isMoving = true;
+            } else if (joystickTouchId === null && !isMouseDownJoy) {
+                input.x = 0; input.y = 0;
+                isMoving = false;
+            }
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if(keys.hasOwnProperty(e.key)) { keys[e.key] = true; updateInputFromKeys(); }
+        });
+        window.addEventListener('keyup', (e) => {
+            if(keys.hasOwnProperty(e.key)) { keys[e.key] = false; updateInputFromKeys(); }
+        });
+
+        uiLayer.addEventListener('touchstart', (e) => {
+            if (isCutscene) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                const rect = joyBase.getBoundingClientRect();
+                const joyCenterX = rect.left + rect.width / 2;
+                const joyCenterY = rect.top + rect.height / 2;
+                const distToJoy = Math.hypot(touch.clientX - joyCenterX, touch.clientY - joyCenterY);
+
+                if (distToJoy < 80 || touch.clientX < window.innerWidth * 0.35 && touch.clientY > window.innerHeight * 0.5) {
+                    if (joystickTouchId === null) {
+                        joystickTouchId = touch.identifier;
+                        updateJoystickPosition(touch.clientX, touch.clientY, joyCenterX, joyCenterY);
+                    }
+                } else {
+                    if (cameraTouchId === null) {
+                        cameraTouchId = touch.identifier;
+                        lastCamTouchX = touch.clientX;
+                        lastCamTouchY = touch.clientY;
+                    }
+                }
+            }
+        }, { passive: true });
+
+        uiLayer.addEventListener('touchmove', (e) => {
+            if (isCutscene) return;
+            const rect = joyBase.getBoundingClientRect();
+            const joyCenterX = rect.left + rect.width / 2;
+            const joyCenterY = rect.top + rect.height / 2;
+
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                if (touch.identifier === joystickTouchId) {
+                    updateJoystickPosition(touch.clientX, touch.clientY, joyCenterX, joyCenterY);
+                } else if (touch.identifier === cameraTouchId) {
+                    const dx = touch.clientX - lastCamTouchX;
+                    const dy = touch.clientY - lastCamTouchY;
+                    
+                    camYaw -= dx * 0.005;
+                    camPitch = Math.max(0.1, Math.min(1.1, camPitch + dy * 0.005));
+                    lastSwipeTime = clock.getElapsedTime();
+
+                    lastCamTouchX = touch.clientX;
+                    lastCamTouchY = touch.clientY;
+                }
+            }
+        }, { passive: true });
+
+        const handleTouchEnd = (e) => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                if (touch.identifier === joystickTouchId) {
+                    joystickTouchId = null;
+                    joyKnob.style.transform = `translate(-50%, -50%)`;
+                    input.x = 0; input.y = 0; isMoving = false;
+                    updateInputFromKeys();
+                } else if (touch.identifier === cameraTouchId) {
+                    cameraTouchId = null;
+                }
+            }
+        };
+
+        uiLayer.addEventListener('touchend', handleTouchEnd);
+        uiLayer.addEventListener('touchcancel', handleTouchEnd);
+
+        uiLayer.addEventListener('mousedown', (e) => {
+            if (isCutscene) return;
+            const rect = joyBase.getBoundingClientRect();
+            const joyCenterX = rect.left + rect.width / 2;
+            const joyCenterY = rect.top + rect.height / 2;
+            const distToJoy = Math.hypot(e.clientX - joyCenterX, e.clientY - joyCenterY);
+
+            if (distToJoy < 70) {
+                isMouseDownJoy = true;
+                updateJoystickPosition(e.clientX, e.clientY, joyCenterX, joyCenterY);
+            } else {
+                isMouseDownCam = true;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (isCutscene) return;
+            const rect = joyBase.getBoundingClientRect();
+            const joyCenterX = rect.left + rect.width / 2;
+            const joyCenterY = rect.top + rect.height / 2;
+
+            if (isMouseDownJoy) {
+                updateJoystickPosition(e.clientX, e.clientY, joyCenterX, joyCenterY);
+            } else if (isMouseDownCam) {
+                const dx = e.clientX - lastMouseX;
+                const dy = e.clientY - lastMouseY;
+                
+                camYaw -= dx * 0.004;
+                camPitch = Math.max(0.1, Math.min(1.1, camPitch + dy * 0.004));
+                lastSwipeTime = clock.getElapsedTime();
+
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isMouseDownJoy) {
+                isMouseDownJoy = false;
+                joyKnob.style.transform = `translate(-50%, -50%)`;
+                input.x = 0; input.y = 0; isMoving = false;
+                updateInputFromKeys();
+            }
+            isMouseDownCam = false;
+        });
+
+        function updateJoystickPosition(clientX, clientY, centerX, centerY) {
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance > maxRadius) {
+                dx = (dx / distance) * maxRadius;
+                dy = (dy / distance) * maxRadius;
+            }
+
+            joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            input.x = dx / maxRadius;
+            input.y = dy / maxRadius;
+            isMoving = Math.abs(input.x) > 0.1 || Math.abs(input.y) > 0.1;
+        }
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        const delta = Math.min(clock.getDelta(), 0.08); 
+        const time = clock.getElapsedTime();
+
+        if (isCutscene) {
+            updateCutscene(delta, time);
+        } else {
+            updatePlayer(delta, time);
+            checkMistProximity();
+        }
+
+        updateEnvironment(time);
+        updateCamera(delta, time);
+
+        renderer.render(scene, camera);
+    }
+
+    function checkMistProximity() {
+        if (isDialogueShowing || isCutscene) return;
+
+        for (let i = 0; i < mistSpots.length; i++) {
+            const spot = mistSpots[i];
+            if (spot.visited) continue;
+
+            const distSq = bear.position.distanceToSquared(spot.group.position);
+            if (distSq < 5.0) { 
+                spot.visited = true;
+                
+                let fadeOutTimer = 0;
+                const fadeInterval = setInterval(() => {
+                    fadeOutTimer += 0.05;
+                    spot.light.intensity = Math.max(0, 1.2 * (1 - fadeOutTimer));
+                    spot.disk.material.opacity = Math.max(0, 0.3 * (1 - fadeOutTimer));
+                    if (fadeOutTimer >= 1) {
+                        clearInterval(fadeInterval);
+                        scene.remove(spot.group);
+                    }
+                }, 50);
+
+                playDialogueStep();
+                break;
+            }
+        }
+    }
+
+    function playDialogueStep() {
+        if (currentDialogueIndex >= DIALOGUES.length) return;
+
+        const text = DIALOGUES[currentDialogueIndex];
+        
+        if (currentDialogueIndex === 6) {
+            startFinalCutscene();
+            return;
+        }
+
+        displayDialogueText(text, 9500, () => {
+            currentDialogueIndex++;
+        });
+    }
+
+    function displayDialogueText(text, minDuration, onComplete) {
+        isDialogueShowing = true;
+        const box = document.getElementById('dialogue-container');
+        box.innerText = text;
+        box.style.opacity = '1';
+        box.style.transform = 'translate(-50%, -50%) scale(1)';
+
+        const displayDuration = Math.max(minDuration || 8500, text.length * 110);
+
+        setTimeout(() => {
+            box.style.opacity = '0';
+            box.style.transform = 'translate(-50%, -58%) scale(0.98)';
+            setTimeout(() => {
+                isDialogueShowing = false;
+                if (onComplete) onComplete();
+            }, 2200);
+        }, displayDuration);
+    }
+
+    function startFinalCutscene() {
+        isCutscene = true;
+        isMoving = false;
+        input.x = 0; input.y = 0;
+
+        // Evolve music dynamics and trigger celestial shimmer frequencies
+        soundEngine.evolveMusic();
+
+        // Fade out game UI
+        const uiLayer = document.getElementById('ui-layer');
+        uiLayer.style.opacity = '0';
+        uiLayer.style.pointerEvents = 'none';
+
+        // Play Dialogue 6 ("You're warmth...")
+        displayDialogueText(DIALOGUES[6], 13000, () => {
+            currentDialogueIndex = 7;
+            // Play Dialogue 7 ("Happy Birthday Butterbear.")
+            displayDialogueText(DIALOGUES[7], 10000, () => {
+                document.getElementById('screen-bloom').style.opacity = '1';
+            });
+        });
+    }
+
+    function updateCutscene(delta, time) {
+        bear.position.y += delta * 0.38;
+
+        bear.rotation.y += delta * 0.15;
+        bearModel.armL.rotation.z = -0.4 + Math.sin(time * 1.5) * 0.1;
+        bearModel.armR.rotation.z = 0.4 - Math.sin(time * 1.5) * 0.1;
+        bearModel.legL.rotation.x = 0.15;
+        bearModel.legR.rotation.x = -0.15;
+
+        if (blueMoon && moonGlow) {
+            moonGlow.scale.addScalar(delta * 0.04);
+        }
+    }
+
+    function updatePlayer(delta, time) {
+        if (!bearModel) return;
+
+        const targetSpeed = isMoving ? 0.8 : 0.0;
+        bearModel.currentSpeed += (targetSpeed - bearModel.currentSpeed) * delta * 6.0;
+
+        if (isMoving) {
+            const moveX = input.x * Math.cos(camYaw) + input.y * Math.sin(camYaw);
+            const moveZ = -input.x * Math.sin(camYaw) + input.y * Math.cos(camYaw);
+            
+            bearModel.targetRotation = Math.atan2(moveX, moveZ);
+
+            const actualSpeed = 3.2 * delta * Math.min(1.0, Math.sqrt(input.x*input.x + input.y*input.y));
+            bearModel.root.position.x += moveX * actualSpeed;
+            bearModel.root.position.z += moveZ * actualSpeed;
+            
+            bearModel.root.position.x = Math.max(-45, Math.min(45, bearModel.root.position.x));
+            bearModel.root.position.z = Math.max(-10, Math.min(40, bearModel.root.position.z));
+
+            let heightOffset = Math.sin(bearModel.root.position.x * 0.1) * Math.cos(bearModel.root.position.z * 0.1) * 0.5;
+            if (bearModel.root.position.z < 5) heightOffset -= (5 - bearModel.root.position.z) * 0.15;
+            bearModel.root.position.y = Math.max(-0.2, heightOffset); 
+        }
+
+        let diff = bearModel.targetRotation - bearModel.root.rotation.y;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        bearModel.root.rotation.y += diff * 6.0 * delta;
+
+        bearModel.walkCycle += bearModel.currentSpeed * delta * 11;
+        const walkSin = Math.sin(bearModel.walkCycle);
+        const walkCos = Math.cos(bearModel.walkCycle);
+        const idleBreathing = Math.sin(time * 1.5) * 0.02;
+        
+        const armSwing = walkSin * 0.5 * bearModel.currentSpeed;
+        const legSwing = walkSin * 0.65 * bearModel.currentSpeed;
+
+        bearModel.armL.rotation.x = armSwing;
+        bearModel.armR.rotation.x = -armSwing;
+        bearModel.legL.rotation.x = -legSwing;
+        bearModel.legR.rotation.x = legSwing;
+
+        const waddleAngle = walkCos * 0.12 * bearModel.currentSpeed;
+        bearModel.root.rotation.z = -waddleAngle;
+        
+        const bounce = Math.abs(walkSin) * 0.15 * bearModel.currentSpeed;
+        bearModel.body.position.y = 0.6 + bounce + idleBreathing;
+        bearModel.head.position.y = 1.3 + bounce + (idleBreathing * 1.5);
+        
+        bearModel.head.rotation.x = Math.sin(time * 1.2) * 0.04 + (walkCos * 0.08 * bearModel.currentSpeed);
+        bearModel.head.rotation.z = Math.sin(time * 0.8) * 0.02 + (waddleAngle * 0.4);
+    }
+
+    function updateCamera(delta, time) {
+        if (!bear) return;
+
+        if (isCutscene) {
+            _targetCamPos.set(
+                bear.position.x,
+                Math.max(5.5, bear.position.y - 1.5),
+                bear.position.z + 13.5
+            );
+            camera.position.lerp(_targetCamPos, delta * 0.7);
+
+            _lookTarget.set(bear.position.x, bear.position.y + 3.8, bear.position.z - 12);
+            camera.lookAt(_lookTarget);
+            return;
+        }
+
+        if (isMoving && (time - lastSwipeTime > 1.5)) {
+            const desiredYaw = bearModel.targetRotation + Math.PI;
+            let diff = desiredYaw - camYaw;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            camYaw += diff * delta * 1.2;
+        }
+
+        const horizontalDist = camDist * Math.cos(camPitch);
+        const verticalDist = camDist * Math.sin(camPitch);
+
+        _targetCamPos.set(
+            bear.position.x + Math.sin(camYaw) * horizontalDist,
+            bear.position.y + 1.2 + verticalDist,
+            bear.position.z + Math.cos(camYaw) * horizontalDist
+        );
+
+        camera.position.set(_targetCamPos.x, _targetCamPos.y, _targetCamPos.z);
+        _lookTarget.set(bear.position.x, bear.position.y + 1.2, bear.position.z);
+        camera.lookAt(_lookTarget);
+    }
+
+    function updateEnvironment(time) {
+        if (waterPosArray) {
+            for (let i = 0; i < waterPosArray.length; i += 3) {
+                const x = waterPosArray[i];
+                const y = waterPosArray[i+1];
+                
+                const wave = Math.sin(x * 0.2 + time * 1.2) * 0.14 + 
+                             Math.cos(y * 0.3 + time * 0.8) * 0.14;
+                
+                const shoreFactor = Math.min(1.0, (y + 30) / 10);
+                waterPosArray[i+2] = wave * shoreFactor;
+            }
+            waterGeometry.attributes.position.needsUpdate = true;
+        }
+
+        for (let k = 0; k < mistSpots.length; k++) {
+            const spot = mistSpots[k];
+            if (!spot.visited && spot.particles) {
+                const pos = spot.particles.geometry.attributes.position.array;
+                for (let i = 1; i < pos.length; i += 3) {
+                    pos[i] += 0.008;
+                    if (pos[i] > 2.5) pos[i] = 0;
+                }
+                spot.particles.geometry.attributes.position.needsUpdate = true;
+            }
+        }
+
+        for (let k = 0; k < particles.length; k++) {
+            const pSystem = particles[k];
+            const pos = pSystem.geometry.attributes.position.array;
+            const phases = pSystem.geometry.attributes.phase.array;
+            for (let i = 0, j = 0; i < pos.length; i += 3, j++) {
+                const phase = phases[j];
+                pos[i+1] += Math.sin(time * 1.5 + phase) * 0.004; 
+                pos[i] += Math.cos(time * 1.2 + phase) * 0.004;   
+            }
+            pSystem.geometry.attributes.position.needsUpdate = true;
+        }
+    }
+
+    function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+</script>
+</body>
+</html>
