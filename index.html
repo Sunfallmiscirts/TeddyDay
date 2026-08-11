@@ -41,7 +41,7 @@
             left: 0;
             width: 100%;
             height: 100%;
-            pointer-events: auto;
+            pointer-events: none;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
@@ -58,7 +58,6 @@
             letter-spacing: 2px;
             text-align: center;
             transition: opacity 0.8s ease-out;
-            pointer-events: none;
         }
 
         #title {
@@ -71,14 +70,13 @@
             opacity: 0;
             visibility: hidden;
             transition: opacity 1.5s ease-in-out;
-            pointer-events: none;
         }
 
         /* Virtual Joystick */
         #joystick-base {
             position: absolute;
             bottom: 35px;
-            left: 35px;
+            right: 35px; /* Moved to right for easier play with chat on left */
             width: 120px;
             height: 120px;
             background: rgba(255, 255, 255, 0.08);
@@ -106,14 +104,75 @@
             pointer-events: none;
         }
 
+        /* Multiplayer Chat UI */
+        #chat-container {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 300px;
+            max-height: 40vh;
+            display: flex;
+            flex-direction: column;
+            pointer-events: auto;
+            z-index: 50;
+        }
+
+        #chat-messages {
+            flex-grow: 1;
+            overflow-y: auto;
+            color: white;
+            text-shadow: 1px 1px 2px black;
+            font-size: 14px;
+            margin-bottom: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            scrollbar-width: none;
+        }
+
+        #chat-messages::-webkit-scrollbar {
+            display: none;
+        }
+
+        .chat-msg {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 5px 10px;
+            border-radius: 8px;
+            width: fit-content;
+            word-break: break-word;
+        }
+
+        .chat-msg span {
+            font-weight: bold;
+            color: #88d5ff;
+        }
+        
+        #chat-input {
+            width: 100%;
+            padding: 10px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(0, 0, 0, 0.5);
+            color: white;
+            font-family: inherit;
+            outline: none;
+            backdrop-filter: blur(4px);
+            transition: border 0.3s ease;
+            box-sizing: border-box;
+        }
+
+        #chat-input:focus {
+            border: 1px solid #88d5ff;
+            background: rgba(0, 0, 0, 0.7);
+        }
+
         #desktop-instructions {
             position: absolute;
-            bottom: 25px;
+            top: 25px;
             right: 25px;
             color: rgba(200, 230, 255, 0.45);
             font-size: 12px;
             text-align: right;
-            pointer-events: none;
             opacity: 0;
             transition: opacity 1.5s ease-in-out;
         }
@@ -144,11 +203,11 @@
             overflow-wrap: break-word;
             overflow-y: auto;
             font-style: italic;
-            scrollbar-width: none; /* Firefox */
+            scrollbar-width: none;
         }
 
         #dialogue-container::-webkit-scrollbar {
-            display: none; /* Chrome/Safari */
+            display: none;
         }
 
         /* Final Brightness Overlay for Ascend Cutscene */
@@ -168,10 +227,13 @@
         @media (max-width: 768px) {
             #desktop-instructions { display: none; }
             #dialogue-container { top: 20%; width: 92%; }
+            #joystick-base { right: 20px; bottom: 20px; }
+            #chat-container { bottom: 20px; left: 10px; width: 220px; }
         }
     </style>
-    <!-- Three.js from CDN -->
+    <!-- Three.js & Supabase from CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -179,7 +241,13 @@
 <div id="game-container"></div>
 <div id="ui-layer">
     <div id="title">Find the blue mists</div>
-    <div id="desktop-instructions">WASD / Arrows to move • Swipe / Drag to look around</div>
+    <div id="desktop-instructions">WASD to move • Drag to look • Enter to chat</div>
+    
+    <div id="chat-container">
+        <div id="chat-messages"></div>
+        <input type="text" id="chat-input" placeholder="Say something..." autocomplete="off" />
+    </div>
+
     <div id="joystick-base"><div id="joystick-knob"></div></div>
 </div>
 
@@ -187,6 +255,28 @@
 <div id="screen-bloom"></div>
 
 <script>
+    /* =========================================================================
+       SUPABASE MULTIPLAYER CONFIGURATION (With Offline Fallback)
+       ========================================================================= */
+    const SUPABASE_URL = 'https://drswtyeudixpfieaypxb.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRyc3d0eWV1ZGl4cGZpZWF5cHhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY0NjU5MjUsImV4cCI6MjEwMjA0MTkyNX0.SU7ZVAw-tRgjT27a_tzwCIN_dFsu5jbkICr4znQKiWw';
+    
+    let isMultiplayerEnabled = false;
+    let supabaseClient = null;
+    let roomChannel = null;
+    let remotePlayers = {}; 
+    const playerId = 'Bear_' + Math.floor(Math.random() * 9999);
+
+    // Only enable if the library loaded correctly (offline check)
+    if (typeof window.supabase !== 'undefined') {
+        try {
+            supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            isMultiplayerEnabled = true;
+        } catch (error) {
+            console.error("Supabase failed to initialize. Falling back to offline mode.");
+        }
+    }
+
     /* =========================================================================
        AUDIO SYSTEM (Procedural Web Audio API - Ambiance & Dynamic Music)
        ========================================================================= */
@@ -225,7 +315,6 @@
         }
 
         setupWaves() {
-            // Synthesize endless gentle ocean wave swells using lowpass brown/pink noise + LFO
             const bufferSize = this.ctx.sampleRate * 3;
             const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
             const data = buffer.getChannelData(0);
@@ -244,7 +333,6 @@
             this.waveGain = this.ctx.createGain();
             this.waveGain.gain.setValueAtTime(0.12, this.ctx.currentTime);
 
-            // LFO for periodic wave tide modulation (~8s cadence)
             const lfo = this.ctx.createOscillator();
             lfo.frequency.setValueAtTime(0.12, this.ctx.currentTime); 
             const lfoGain = this.ctx.createGain();
@@ -265,7 +353,6 @@
             this.musicGain = this.ctx.createGain();
             this.musicGain.gain.setValueAtTime(0.18, this.ctx.currentTime);
 
-            // Lowpass filter for warm, cozy, muffled ambient gameplay feel
             this.musicFilter = this.ctx.createBiquadFilter();
             this.musicFilter.type = 'lowpass';
             this.musicFilter.frequency.setValueAtTime(500, this.ctx.currentTime);
@@ -273,7 +360,6 @@
             this.musicFilter.connect(this.musicGain);
             this.musicGain.connect(this.masterGain);
 
-            // Peaceful Chord Progression: Fmaj7 -> Cmaj7 -> Am7 -> G
             const chords = [
                 [174.61, 220.00, 261.63, 329.63], // Fmaj7
                 [130.81, 164.81, 196.00, 246.94], // Cmaj7
@@ -310,7 +396,6 @@
             playNextChord();
             this.chordInterval = setInterval(playNextChord, 7000);
 
-            // Random delicate pentatonic melodic accents
             const scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25]; 
             this.melodyInterval = setInterval(() => {
                 if (!this.ctx || Math.random() > 0.6) return;
@@ -341,15 +426,12 @@
 
             const now = this.ctx.currentTime;
 
-            // Dynamically sweep up filter frequency over 12s to awaken bright harmonic tones
             this.musicFilter.frequency.cancelScheduledValues(now);
             this.musicFilter.frequency.exponentialRampToValueAtTime(3200, now + 12);
 
-            // Gently increase music gain for climax
             this.musicGain.gain.cancelScheduledValues(now);
             this.musicGain.gain.linearRampToValueAtTime(0.32, now + 8);
 
-            // Celestial high-octave shimmer layer during final cutscene
             const shimmerScale = [523.25, 659.25, 783.99, 987.77, 1046.50, 1318.51]; 
             setInterval(() => {
                 if (!this.ctx) return;
@@ -377,7 +459,6 @@
 
     const soundEngine = new SoundEngine();
 
-    // Unlock audio on first user touch / click / key press
     const unlockAudio = () => {
         soundEngine.resume();
         window.removeEventListener('click', unlockAudio);
@@ -411,7 +492,6 @@
         "Happy Birthday Butterbear."
     ];
 
-    // Global Pre-allocated Vectors to avoid Garbage Collection Jank
     const _targetCamPos = new THREE.Vector3();
     const _lookTarget = new THREE.Vector3();
 
@@ -424,12 +504,10 @@
     const input = { x: 0, y: 0 };
     let isMoving = false;
 
-    // Story & State variables
     let currentDialogueIndex = 0;
     let isDialogueShowing = false;
     let isCutscene = false;
 
-    // Camera variables
     let camYaw = 0;
     let camPitch = 0.35;
     const camDist = 12;
@@ -464,10 +542,24 @@
     function buildWorld() {
         setupLighting();
         buildEnvironment();
-        buildTeddyBear();
+        
+        // Setup Local Player
+        bearModel = createBearModel(true);
+        bear = bearModel.root;
+        scene.add(bear);
+
         buildBlueMoon();
         buildMistSpots();
+        
         setupControls();
+        setupChatUI();
+
+        if (isMultiplayerEnabled) {
+            setupMultiplayer();
+        } else {
+            addChatMessage("System", "Running in offline mode. Explore the beach!");
+        }
+
         window.addEventListener('resize', onWindowResize, false);
         
         requestAnimationFrame(() => {
@@ -488,6 +580,130 @@
         });
     }
 
+    /* =========================================================================
+       MULTIPLAYER LOGIC
+       ========================================================================= */
+    function setupMultiplayer() {
+        roomChannel = supabaseClient.channel('beach_room', {
+            config: { presence: { key: playerId }, broadcast: { self: true } }
+        });
+
+        roomChannel.on('presence', { event: 'sync' }, () => {
+            const state = roomChannel.presenceState();
+            syncRemotePlayers(state);
+        });
+
+        roomChannel.on('broadcast', { event: 'chat' }, (payload) => {
+            addChatMessage(payload.payload.sender, payload.payload.text);
+        });
+
+        roomChannel.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+                addChatMessage("System", "Connected to the beach server!");
+                setInterval(broadcastPosition, 100); 
+            } else if (status === 'CHANNEL_ERROR') {
+                addChatMessage("System", "Connection error. Falling back to offline mode.");
+                isMultiplayerEnabled = false;
+            }
+        });
+    }
+
+    function broadcastPosition() {
+        if (!bearModel || !isMultiplayerEnabled) return;
+        roomChannel.track({
+            x: bear.position.x,
+            y: bear.position.y,
+            z: bear.position.z,
+            rotY: bear.rotation.y,
+            speed: bearModel.currentSpeed
+        });
+    }
+
+    function syncRemotePlayers(state) {
+        const activeIds = new Set();
+        
+        for (const [id, presences] of Object.entries(state)) {
+            if (id === playerId) continue;
+            
+            activeIds.add(id);
+            const data = presences[0]; 
+            
+            if (!remotePlayers[id]) {
+                remotePlayers[id] = createBearModel(false);
+                scene.add(remotePlayers[id].root);
+                addChatMessage("System", `${id} joined the beach.`);
+            }
+            
+            remotePlayers[id].targetPos = new THREE.Vector3(data.x, data.y, data.z);
+            remotePlayers[id].targetRot = data.rotY;
+            remotePlayers[id].targetSpeed = data.speed;
+        }
+
+        for (const id in remotePlayers) {
+            if (!activeIds.has(id)) {
+                scene.remove(remotePlayers[id].root);
+                delete remotePlayers[id];
+                addChatMessage("System", `${id} left the beach.`);
+            }
+        }
+    }
+
+    function updateRemotePlayersLoop(delta) {
+        for (const id in remotePlayers) {
+            const rp = remotePlayers[id];
+            if (!rp.targetPos) continue;
+
+            rp.root.position.lerp(rp.targetPos, delta * 8.0);
+            
+            let diff = rp.targetRot - rp.root.rotation.y;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            rp.root.rotation.y += diff * delta * 8.0;
+
+            rp.currentSpeed += (rp.targetSpeed - rp.currentSpeed) * delta * 6.0;
+            animateBearLimbs(rp, delta, rp.currentSpeed);
+        }
+    }
+
+    function setupChatUI() {
+        const inputField = document.getElementById('chat-input');
+        inputField.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && inputField.value.trim() !== '') {
+                const text = inputField.value.trim();
+                inputField.value = '';
+                
+                if (isMultiplayerEnabled && roomChannel) {
+                    roomChannel.send({
+                        type: 'broadcast',
+                        event: 'chat',
+                        payload: { sender: playerId, text: text }
+                    });
+                } else {
+                    addChatMessage(playerId, text);
+                }
+            }
+            e.stopPropagation(); 
+        });
+        
+        inputField.addEventListener('keyup', e => e.stopPropagation());
+    }
+
+    function addChatMessage(sender, text) {
+        const container = document.getElementById('chat-messages');
+        const msgDiv = document.createElement('div');
+        msgDiv.className = 'chat-msg';
+        msgDiv.innerHTML = `<span>${sender}:</span> ${text}`;
+        container.appendChild(msgDiv);
+        container.scrollTop = container.scrollHeight;
+
+        if (container.children.length > 20) {
+            container.removeChild(container.firstChild);
+        }
+    }
+
+    /* =========================================================================
+       WORLD & ASSETS
+       ========================================================================= */
     function setupLighting() {
         const ambientLight = new THREE.AmbientLight(CONFIG.colors.ambient, 1.2);
         scene.add(ambientLight);
@@ -686,7 +902,7 @@
             color: 0x00aaff, transparent: true, opacity: 0.25, side: THREE.BackSide
         });
         moonGlow = new THREE.Mesh(glowGeo, glowMat);
-        moonGroup.add(moonGlow);
+        moonGroup.add(moonGlow); 
 
         const moonPointLight = new THREE.PointLight(CONFIG.colors.moonBlue, 1.5, 80);
         moonGroup.add(moonPointLight);
@@ -760,12 +976,15 @@
         });
     }
 
-    function buildTeddyBear() {
-        bear = new THREE.Group();
+    // Factory function to create bears (Local & Remote)
+    function createBearModel(isLocal) {
+        const group = new THREE.Group();
         
         const furMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.bearBase, roughness: 1.0 });
         const muzzleMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.bearMuzzle, roughness: 1.0 });
         const blackMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xff2233, roughness: 0.5 });
+        const pinkMat = new THREE.MeshBasicMaterial({ color: 0xff99bb });
 
         const sphereGeo = new THREE.SphereGeometry(1, 14, 14);
         const limbGeo = new THREE.SphereGeometry(0.18, 10, 10);
@@ -774,11 +993,11 @@
         body.scale.set(0.6, 0.65, 0.5);
         body.position.y = 0.6;
         body.castShadow = true;
-        bear.add(body);
+        group.add(body);
 
         const headGroup = new THREE.Group();
         headGroup.position.y = 1.3;
-        bear.add(headGroup);
+        group.add(headGroup);
 
         const head = new THREE.Mesh(sphereGeo, furMat);
         head.scale.set(0.7, 0.65, 0.65);
@@ -797,11 +1016,57 @@
         addPart(sphereGeo, furMat, [0.2, 0.2, 0.15], [-0.5, 0.4, 0], headGroup, true); 
         addPart(sphereGeo, furMat, [0.2, 0.2, 0.15], [0.5, 0.4, 0], headGroup, true);  
         
-        const muzzle = addPart(sphereGeo, muzzleMat, [0.3, 0.22, 0.25], [0, -0.15, 0.55], headGroup);
-        addPart(sphereGeo, blackMat, [0.08, 0.05, 0.06], [0, 0.05, 0.25], muzzle); 
+        addPart(sphereGeo, muzzleMat, [0.3, 0.22, 0.25], [0, -0.15, 0.55], headGroup);
+        addPart(sphereGeo, blackMat, [0.11, 0.09, 0.1], [0, -0.02, 0.78], headGroup); 
         
         addPart(sphereGeo, blackMat, [0.06, 0.08, 0.04], [-0.25, 0.1, 0.6], headGroup); 
         addPart(sphereGeo, blackMat, [0.06, 0.08, 0.04], [0.25, 0.1, 0.6], headGroup);  
+
+        const blushLineGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.12, 5);
+        const addBlush = (xPos, rotY) => {
+            const blushGroup = new THREE.Group();
+            blushGroup.position.set(xPos, -0.05, 0.54); 
+            blushGroup.rotation.set(-0.1, rotY, 0); 
+            for (let i = -1; i <= 1; i++) {
+                const line = new THREE.Mesh(blushLineGeo, pinkMat);
+                line.position.set(i * 0.04, 0, 0); 
+                blushGroup.add(line);
+            }
+            headGroup.add(blushGroup);
+        };
+        addBlush(-0.35,  0.4); 
+        addBlush( 0.35, -0.4); 
+
+        const ribbonGroup = new THREE.Group();
+        ribbonGroup.position.set(0.32, 0.47, 0.42);
+        ribbonGroup.rotation.set(-0.1, 0.2, -0.1);
+        addPart(sphereGeo, redMat, [0.06, 0.05, 0.06], [0, 0, 0], ribbonGroup); 
+        
+        const loopGeo = new THREE.TorusGeometry(0.09, 0.045, 8, 16);
+        const loopL = new THREE.Mesh(loopGeo, redMat);
+        loopL.position.set(-0.1, 0.02, 0);
+        loopL.scale.set(1, 0.65, 0.6);
+        loopL.rotation.y = 0.3; 
+        ribbonGroup.add(loopL);
+        
+        const loopR = new THREE.Mesh(loopGeo, redMat);
+        loopR.position.set(0.1, 0.02, 0);
+        loopR.scale.set(1, 0.65, 0.6);
+        loopR.rotation.y = -0.3; 
+        ribbonGroup.add(loopR);
+
+        const tailGeo = new THREE.ConeGeometry(0.04, 0.25, 8);
+        const tailL = new THREE.Mesh(tailGeo, redMat);
+        tailL.position.set(-0.06, -0.14, -0.04);
+        tailL.rotation.set(0.2, 0, -0.5);
+        ribbonGroup.add(tailL);
+
+        const tailR = new THREE.Mesh(tailGeo, redMat);
+        tailR.position.set(0.06, -0.14, -0.04);
+        tailR.rotation.set(0.2, 0, 0.5);
+        ribbonGroup.add(tailR);
+
+        headGroup.add(ribbonGroup);
 
         function createLimb(isArm, isLeft) {
             const pivot = new THREE.Group();
@@ -826,19 +1091,20 @@
         const legLeft = createLimb(false, true);
         const legRight = createLimb(false, false);
 
-        bear.add(armLeft, armRight, legLeft, legRight);
+        group.add(armLeft, armRight, legLeft, legRight);
 
-        bearModel = {
-            root: bear, body: body, head: headGroup,
-            armL: armLeft, armR: armRight, legL: legLeft, legR: legRight,
-            walkCycle: 0, targetRotation: 0, currentSpeed: 0
-        };
-
-        const bearLight = new THREE.PointLight(CONFIG.colors.moonlight, 0.5, 5);
+        // Only add a bright personal light for the local player, remote gets dimmer
+        const lightIntensity = isLocal ? 0.5 : 0.1;
+        const bearLight = new THREE.PointLight(CONFIG.colors.moonlight, lightIntensity, 5);
         bearLight.position.set(0, 2, 2);
-        bear.add(bearLight);
+        group.add(bearLight);
 
-        scene.add(bear);
+        return {
+            root: group, body: body, head: headGroup,
+            armL: armLeft, armR: armRight, legL: legLeft, legR: legRight,
+            walkCycle: 0, targetRotation: 0, currentSpeed: 0,
+            targetPos: null, targetRot: 0, targetSpeed: 0
+        };
     }
 
     function setupControls() {
@@ -876,6 +1142,7 @@
         };
 
         window.addEventListener('keydown', (e) => {
+            if (document.activeElement.tagName === 'INPUT') return;
             if(keys.hasOwnProperty(e.key)) { keys[e.key] = true; updateInputFromKeys(); }
         });
         window.addEventListener('keyup', (e) => {
@@ -883,6 +1150,7 @@
         });
 
         uiLayer.addEventListener('touchstart', (e) => {
+            if (document.activeElement.tagName === 'INPUT') document.activeElement.blur();
             if (isCutscene) return;
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const touch = e.changedTouches[i];
@@ -891,7 +1159,7 @@
                 const joyCenterY = rect.top + rect.height / 2;
                 const distToJoy = Math.hypot(touch.clientX - joyCenterX, touch.clientY - joyCenterY);
 
-                if (distToJoy < 80 || touch.clientX < window.innerWidth * 0.35 && touch.clientY > window.innerHeight * 0.5) {
+                if (distToJoy < 80 || (touch.clientX > window.innerWidth * 0.5 && touch.clientY > window.innerHeight * 0.5)) {
                     if (joystickTouchId === null) {
                         joystickTouchId = touch.identifier;
                         updateJoystickPosition(touch.clientX, touch.clientY, joyCenterX, joyCenterY);
@@ -948,6 +1216,7 @@
         uiLayer.addEventListener('touchcancel', handleTouchEnd);
 
         uiLayer.addEventListener('mousedown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
             if (isCutscene) return;
             const rect = joyBase.getBoundingClientRect();
             const joyCenterX = rect.left + rect.width / 2;
@@ -1024,6 +1293,10 @@
             checkMistProximity();
         }
 
+        if (isMultiplayerEnabled) {
+            updateRemotePlayersLoop(delta);
+        }
+
         updateEnvironment(time);
         updateCamera(delta, time);
 
@@ -1097,18 +1370,14 @@
         isMoving = false;
         input.x = 0; input.y = 0;
 
-        // Evolve music dynamics and trigger celestial shimmer frequencies
         soundEngine.evolveMusic();
 
-        // Fade out game UI
         const uiLayer = document.getElementById('ui-layer');
         uiLayer.style.opacity = '0';
         uiLayer.style.pointerEvents = 'none';
 
-        // Play Dialogue 6 ("You're warmth...")
         displayDialogueText(DIALOGUES[6], 13000, () => {
             currentDialogueIndex = 7;
-            // Play Dialogue 7 ("Happy Birthday Butterbear.")
             displayDialogueText(DIALOGUES[7], 10000, () => {
                 document.getElementById('screen-bloom').style.opacity = '1';
             });
@@ -1158,28 +1427,35 @@
         while (diff > Math.PI) diff -= Math.PI * 2;
         bearModel.root.rotation.y += diff * 6.0 * delta;
 
-        bearModel.walkCycle += bearModel.currentSpeed * delta * 11;
-        const walkSin = Math.sin(bearModel.walkCycle);
-        const walkCos = Math.cos(bearModel.walkCycle);
-        const idleBreathing = Math.sin(time * 1.5) * 0.02;
-        
-        const armSwing = walkSin * 0.5 * bearModel.currentSpeed;
-        const legSwing = walkSin * 0.65 * bearModel.currentSpeed;
+        animateBearLimbs(bearModel, delta, bearModel.currentSpeed, time);
+    }
 
-        bearModel.armL.rotation.x = armSwing;
-        bearModel.armR.rotation.x = -armSwing;
-        bearModel.legL.rotation.x = -legSwing;
-        bearModel.legR.rotation.x = legSwing;
+    function animateBearLimbs(model, delta, speed, time) {
+        model.walkCycle += speed * delta * 11;
+        const walkSin = Math.sin(model.walkCycle);
+        const walkCos = Math.cos(model.walkCycle);
+        
+        // Time might be undefined for remote players depending on setup, provide fallback
+        const idleTime = time || clock.getElapsedTime();
+        const idleBreathing = Math.sin(idleTime * 1.5) * 0.02;
+        
+        const armSwing = walkSin * 0.5 * speed;
+        const legSwing = walkSin * 0.65 * speed;
 
-        const waddleAngle = walkCos * 0.12 * bearModel.currentSpeed;
-        bearModel.root.rotation.z = -waddleAngle;
+        model.armL.rotation.x = armSwing;
+        model.armR.rotation.x = -armSwing;
+        model.legL.rotation.x = -legSwing;
+        model.legR.rotation.x = legSwing;
+
+        const waddleAngle = walkCos * 0.12 * speed;
+        model.root.rotation.z = -waddleAngle;
         
-        const bounce = Math.abs(walkSin) * 0.15 * bearModel.currentSpeed;
-        bearModel.body.position.y = 0.6 + bounce + idleBreathing;
-        bearModel.head.position.y = 1.3 + bounce + (idleBreathing * 1.5);
+        const bounce = Math.abs(walkSin) * 0.15 * speed;
+        model.body.position.y = 0.6 + bounce + idleBreathing;
+        model.head.position.y = 1.3 + bounce + (idleBreathing * 1.5);
         
-        bearModel.head.rotation.x = Math.sin(time * 1.2) * 0.04 + (walkCos * 0.08 * bearModel.currentSpeed);
-        bearModel.head.rotation.z = Math.sin(time * 0.8) * 0.02 + (waddleAngle * 0.4);
+        model.head.rotation.x = Math.sin(idleTime * 1.2) * 0.04 + (walkCos * 0.08 * speed);
+        model.head.rotation.z = Math.sin(idleTime * 0.8) * 0.02 + (waddleAngle * 0.4);
     }
 
     function updateCamera(delta, time) {
